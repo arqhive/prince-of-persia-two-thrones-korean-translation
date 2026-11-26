@@ -33,3 +33,7 @@ PS2 한국판의 번역문과 음성을 바탕으로 만든 GC·Wii 북미판 �
 - 게임 UI에는 워헤이븐 글꼴을, Wii 스트랩 안내에는 티머니 둥근바람을 사용합니다. [티머니 서체 소개](https://www.tmoney.co.kr/aeb/cmnctn/ci/ci.dev)
 - Wii HOME 안내에는 닌텐도 공식 한국어 메뉴 자원을 사용합니다.
 - 적용용 ZIP에는 xdelta3 3.2.2와 해당 Apache 2.0 라이선스를 동봉합니다. [xdelta3 소스와 배포본](https://github.com/jmacd/xdelta/releases/tag/v3.2.2)
+
+## 면책조항
+
+이 패치는 비공식 팬 번역이며 원작의 권리자와 관련이 없습니다. 게임과 상표의 권리는 각 권리자에게 있습니다. 패치에 필요한 원본은 본인이 보유한 게임에서 준비해야 합니다.
