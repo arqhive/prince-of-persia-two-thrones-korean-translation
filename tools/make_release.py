@@ -1,4 +1,4 @@
-"""Package and verify a local localization build against its stock disc image."""
+"""Build a local file-based patch ZIP and verify it on both original and repacked discs."""
 
 import argparse
 import hashlib
@@ -9,14 +9,22 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[1]
 PATCHER = ROOT / "patcher"
-DISC_IDS = {"gc": b"GKME41", "wii": b"RPPE41"}
-IMAGE_EXTENSIONS = {".iso", ".gcm", ".rvz"}
-GENERATED_WII_FILES = {"h3.bin", "tmd.bin", "sys/boot.bin", "sys/fst.bin"}
+SHARED = ROOT.parent.parent / "한국어화/도구"
+DOLPHIN = SHARED / "Dolphin/2609b/DolphinTool.exe"
+WIT = SHARED / "Wiimms ISO Tools/3.05a-r8638"
+XDELTA = SHARED / "xdelta3/3.2.2"
+DISC_IDS = {"gc": "GKME41", "wii": "RPPE41"}
+STOCK_NAMES = {
+    "gc": "Prince of Persia - The Two Thrones (USA) (En,Fr,Es)",
+    "wii": "Prince of Persia - Rival Swords (USA) (En,Fr,Es)",
+}
+SYSTEM_FILES = ("sys/apploader.img", "sys/bi2.bin", "sys/main.dol")
+GAME_PATH = re.compile(r"files/[A-Za-z0-9_. -]+(?:/[A-Za-z0-9_. -]+)*")
 
 
 def sha256(path):
@@ -24,160 +32,179 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_disc(path, platform):
-    with path.open("rb") as stream:
-        if stream.read(6) != DISC_IDS[platform]:
-            raise ValueError(f"Expected {DISC_IDS[platform].decode()} in {path.name}")
-
-
-def extract(dolphin, image, output, run):
-    run(dolphin, "extract", "-q", "-g", "-i", image, "-o", output)
-    return output / "DATA"
-
-
-def wii_entries(dolphin, original_image, target_image, scratch, run):
-    original = extract(dolphin, original_image, scratch / "original", run)
-    build = extract(dolphin, target_image, scratch / "build", run)
-    check_disc(original / "sys/boot.bin", "wii")
-    check_disc(build / "sys/boot.bin", "wii")
-
-    original_files = {path.relative_to(original).as_posix() for path in original.rglob("*") if path.is_file()}
-    build_files = {path.relative_to(build).as_posix() for path in build.rglob("*") if path.is_file()}
-    if original_files != build_files:
-        raise ValueError(f"Wii file list changed: {sorted(original_files ^ build_files)}")
-
-    for relative in sorted(original_files - GENERATED_WII_FILES):
-        source, target = original / relative, build / relative
-        source_hash, target_hash = sha256(source), sha256(target)
-        if source_hash == target_hash:
-            continue
-        if not (relative.startswith("files/") or relative == "sys/main.dol"):
-            raise ValueError(f"Unexpected change in Wii metadata: {relative}")
-        yield relative, source, target, source_hash, target_hash
-
-
-def to_iso(dolphin, image, output, scratch, run):
-    if image.suffix.lower() != ".rvz":
-        return image
-    run(dolphin, "convert", "-u", scratch / "dolphin", "-i", image, "-o", output, "-f", "iso")
-    return output
-
-
-def create_package(options, scratch, run):
-    package = scratch / "package"
-    data = package / "data"
-    data.mkdir(parents=True)
-    bin_dir = package / "bin"
-    bin_dir.mkdir()
-    for name in ("patch.ps1", "README.txt", "패치하기.bat"):
-        shutil.copyfile(PATCHER / name, package / name)
-    batch = package / "패치하기.bat"
-    batch.write_bytes(batch.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-    shutil.copyfile(options.xdelta, bin_dir / "xdelta3.exe")
-    shutil.copyfile(options.xdelta_license, bin_dir / "Xdelta-LICENSE.txt")
-
-    target_iso = to_iso(options.dolphin, options.build, scratch / "target.iso", scratch, run)
-    manifest = {
-        "format": 2,
-        "version": options.version,
-        "platform": options.platform,
-        "target_sha256": sha256(target_iso),
-        "entries": [],
-    }
-    if options.platform == "wii":
-        shutil.copyfile(PATCHER / "refresh_wii_hashes.ps1", package / "refresh_wii_hashes.ps1")
-        entries = wii_entries(options.dolphin, options.original, target_iso, scratch, run)
-    else:
-        source = to_iso(options.dolphin, options.original, scratch / "original.iso", scratch, run)
-        check_disc(source, "gc")
-        check_disc(target_iso, "gc")
-        entries = [(None, source, target_iso, sha256(source), manifest["target_sha256"])]
-
-    for index, (relative, source, target, source_hash, target_hash) in enumerate(entries):
-        delta = data / f"{index:03d}.xdelta"
-        print(f"Encoding {relative or options.build.name}", flush=True)
-        run(options.xdelta, "-e", "-D", "-A", "-B", "134217728", "-s", source, target, delta)
-        manifest["entries"].append({
-            "path": relative,
-            "source_sha256": source_hash,
-            "target_sha256": target_hash,
-            "delta": delta.relative_to(package).as_posix(),
-            "delta_sha256": sha256(delta),
-        })
-    if options.platform == "wii":
-        manifest["boot_sha256"] = sha256(scratch / "original/DATA/sys/boot.bin")
-    if not manifest["entries"]:
-        raise ValueError("There are no changes to package")
-    (package / "patch.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+def tree_contents(partition):
+    contents = list(SYSTEM_FILES)
+    contents.extend(
+        path.relative_to(partition).as_posix()
+        for path in (partition / "files").rglob("*")
+        if path.is_file()
     )
+    return {path: sha256(partition / path) for path in sorted(contents)}
 
-    result_directory = scratch / "verified"
-    result_directory.mkdir()
-    result = result_directory / (options.original.stem + " (KOR)" + options.original.suffix)
-    result.write_bytes(b"Verify that a successful patch replaces its previous output.")
-    command = ["pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", package / "patch.ps1",
-               "-Source", options.original, "-OutputDirectory", result_directory]
-    if options.dolphin:
-        command += ["-DolphinTool", options.dolphin]
-    run(*command)
-    result_iso = to_iso(options.dolphin, result, scratch / "verified.iso", scratch, run)
-    if sha256(result_iso) != manifest["target_sha256"]:
-        raise ValueError("Reproduced image differs from the build")
-    return package
+
+def unpack(image, output, temp, platform, run):
+    if image.suffix.lower() == ".rvz":
+        iso = temp / f"{output.name}.iso"
+        run(DOLPHIN, "convert", "-u", temp / "dolphin", "-i", image, "-o", iso, "-f", "iso")
+        image = iso
+    elif image.parent != temp or not image.name.isascii():
+        stage = temp / f"{output.name}-input{image.suffix}"
+        shutil.copyfile(image, stage)
+        image = stage
+    if image.suffix.lower() in {".gcm", ".iso"}:
+        with image.open("rb") as stream:
+            header = stream.read(32)
+        magic = bytes.fromhex("00000000c2339f3d" if platform == "gc" else "5d1c9ea300000000")
+        if header[24:32] != magic:
+            raise ValueError(f"Wrong outer disc format for {platform}: {image.name}")
+    run(WIT / "wit.exe", "EXTRACT", image.name, output.name, "--psel", "DATA")
+    if (output / "sys/boot.bin").is_file():
+        return output
+    partitions = [p for p in output.iterdir() if (p / "sys/boot.bin").is_file()]
+    if len(partitions) != 1:
+        raise ValueError(f"Expected one game partition in {image.name}")
+    return partitions[0]
+
+
+def disc_header(partition, expected_id):
+    header = (partition / "sys/boot.bin").read_bytes()[:8]
+    if len(header) != 8 or header[:6] != expected_id.encode("ascii"):
+        raise ValueError(f"Expected disc ID {expected_id}, got {header!r}")
+    return header
+
+
+def make_package(package, source, target, version, disc_id, platform, run):
+    for name in ("bin", "data"):
+        (package / name).mkdir(parents=True)
+    for name in ("patch.ps1", "패치하기.bat"):
+        text = (PATCHER / name).read_text(encoding="utf-8-sig")
+        (package / name).write_text(text, encoding="utf-8-sig" if name.endswith(".ps1") else "ascii", newline="\r\n")
+    readme = PATCHER / ("README.txt" if platform == "gc" else "README_Wii.txt")
+    (package / "README.txt").write_text(
+        readme.read_text(encoding="utf-8").replace("{version}", version),
+        encoding="utf-8-sig", newline="\r\n",
+    )
+    for name in ("wit.exe", "cygcrypto-1.1.dll", "cygncursesw-10.dll", "cygwin1.dll", "cygz.dll"):
+        shutil.copyfile(WIT / name, package / "bin" / name)
+    shutil.copyfile(WIT / "GPL-2.0.txt", package / "bin/wit-gpl-2.0.txt")
+    xdelta = package / "bin/xdelta3.exe"
+    shutil.copyfile(XDELTA / "xdelta3-3.2.2-windows-x86_64/xdelta3.exe", xdelta)
+    shutil.copyfile(XDELTA / "LICENSE", package / "bin/Xdelta-LICENSE.txt")
+
+    header = disc_header(source, disc_id)
+    if header != disc_header(target, disc_id):
+        raise ValueError("The build header has a different revision")
+    before, after = tree_contents(source), tree_contents(target)
+    if before.keys() != after.keys():
+        raise ValueError(f"Unexpected change in disc file list: {sorted(before.keys() ^ after.keys())}")
+
+    entries = []
+    changed = 0
+    for path, source_hash in before.items():
+        if path not in SYSTEM_FILES and not GAME_PATH.fullmatch(path):
+            raise ValueError(f"Unsupported filename: {path}")
+        entry = {"path": path, "source_sha256": source_hash}
+        if source_hash != after[path]:
+            delta = package / "data" / f"{changed:03}.xdelta"
+            print(f"{disc_id} {delta.name} {path}", flush=True)
+            run(xdelta, "-e", "-D", "-A", "-B", "134217728", "-s", source / path, target / path, delta)
+            entry.update(delta=delta.name, delta_sha256=sha256(delta), target_sha256=after[path])
+            changed += 1
+        entries.append(entry)
+    if not changed:
+        raise ValueError("No game files changed")
+    manifest = {
+        "format": 3,
+        "version": version,
+        "game_id": disc_id,
+        "disc_number": header[6],
+        "revision": header[7],
+        "files": entries,
+    }
+    (package / "data/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"{disc_id}: {len(entries)} input files, {changed} deltas", flush=True)
+    return after
+
+
+def verify_application(package, original, source, expected, platform, temp, run):
+    variant = temp / ("variant.gcm" if platform == "gc" else "variant.wbfs")
+    if platform == "gc":
+        run(DOLPHIN, "convert", "-u", temp / "dolphin", "-i", source / "sys/main.dol",
+            "-o", variant, "-f", "iso")
+    else:
+        run(WIT / "wit.exe", "COPY", source.relative_to(temp), variant.name, "--wbfs")
+    repacked = variant.rename(temp / ("다른 배치의 원본" + variant.suffix))
+    for index, image in enumerate((original, repacked)):
+        output = temp / f"verified-{index}"
+        output.mkdir()
+        result = output / (image.stem + " (KOR)" + image.suffix)
+        result.write_bytes(b"previous result")
+        run("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", package / "patch.ps1",
+            "-Source", image, "-OutputDirectory", output, "-DolphinTool", DOLPHIN)
+        actual = tree_contents(unpack(result, temp / f"check-{index}", temp, platform, run))
+        if actual != expected:
+            diff = sorted(path for path in actual.keys() | expected.keys() if actual.get(path) != expected.get(path))
+            raise ValueError(f"Reproduced game files differ from the build: {diff}")
+        print(f"Verified {image.suffix} and {len(actual)} rebuilt game files", flush=True)
+
+
+def write_archive(package, output):
+    with tempfile.NamedTemporaryFile(dir=output, prefix=".patch-", suffix=".tmp", delete=False) as file:
+        pending = Path(file.name)
+    archive = output / f"{package.name}.zip"
+    try:
+        with ZipFile(pending, "w", ZIP_DEFLATED, compresslevel=3) as bundle:
+            for path in sorted(package.rglob("*")):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(package.parent).as_posix())
+        with ZipFile(pending) as bundle:
+            if bad_file := bundle.testzip():
+                raise ValueError(f"ZIP member failed CRC verification: {bad_file}")
+        pending.replace(archive)
+    finally:
+        pending.unlink(missing_ok=True)
+    return archive
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=DISC_IDS)
-    parser.add_argument("--original", required=True, type=Path)
-    parser.add_argument("--build", required=True, type=Path)
-    parser.add_argument("--xdelta", required=True, type=Path)
-    parser.add_argument("--xdelta-license", required=True, type=Path)
-    parser.add_argument("--dolphin", type=Path)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", default="1.0")
+    parser.add_argument("--original", type=Path)
+    parser.add_argument("--build", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / "release")
     options = parser.parse_args()
-    for name in ("original", "build", "xdelta", "xdelta_license", "dolphin"):
-        path = getattr(options, name)
-        if path is not None:
-            if not path.is_file():
-                parser.error(f"{name}: file not found: {path}")
-            setattr(options, name, path.resolve())
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", options.version):
-        parser.error("--version contains an invalid character")
-    image_extensions = {options.original.suffix.lower(), options.build.suffix.lower()}
-    if not image_extensions <= IMAGE_EXTENSIONS:
-        parser.error("--original and --build must be ISO, GCM, or RVZ files")
-    needs_dolphin = options.platform == "wii" or ".rvz" in image_extensions
-    if needs_dolphin and not options.dolphin:
-        parser.error("--dolphin is required for Wii or RVZ input")
-    options.out.mkdir(parents=True, exist_ok=True)
-    archive = options.out.resolve() / f"{DISC_IDS[options.platform].decode()}-KO-{options.version}.zip"
-
+    if not re.fullmatch(r"[0-9][A-Za-z0-9.]*", options.version):
+        parser.error("Invalid version")
+    stock_name = STOCK_NAMES[options.platform]
+    original = (options.original or ROOT / f"{stock_name}.rvz").resolve(strict=True)
+    build = (options.build or ROOT / f"{stock_name} (KOR).rvz").resolve(strict=True)
+    output = options.out.resolve()
+    output.mkdir(parents=True, exist_ok=True)
     build_dir = ROOT / "build"
     build_dir.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f"{options.platform}-release-", dir=build_dir) as directory:
-        scratch = Path(directory)
+    with tempfile.TemporaryDirectory(prefix=f"{options.platform}-disc-release-", dir=build_dir) as directory:
+        temp = Path(directory)
         env = os.environ.copy()
-        env.pop("XDELTA", None)
-        env.update(dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(scratch)))
+        for name in ("XDELTA", "WIT_OPT"):
+            env.pop(name, None)
+        env.update(dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(temp)))
 
         def run(*command):
-            subprocess.run(command, cwd=scratch, env=env, check=True)
+            subprocess.run([os.fspath(arg) for arg in command], cwd=temp, env=env, check=True)
 
-        package = create_package(options, scratch, run)
-        with tempfile.NamedTemporaryFile(dir=archive.parent, prefix=".patch-", suffix=".tmp", delete=False) as file:
-            pending = Path(file.name)
-        try:
-            with ZipFile(pending, "w", ZIP_STORED) as bundle:
-                for path in sorted(package.rglob("*")):
-                    if path.is_file():
-                        bundle.write(path, path.relative_to(package).as_posix())
-            pending.replace(archive)
-        finally:
-            pending.unlink(missing_ok=True)
-    print(f"{archive}\nSHA-256 {sha256(archive)}")
+        disc_id = DISC_IDS[options.platform]
+        package = temp / f"{disc_id[:4]}_KPatch_v{options.version}"
+        source = unpack(original, temp / "source", temp, options.platform, run)
+        target = unpack(build, temp / "target", temp, options.platform, run)
+        expected = make_package(package, source, target, options.version, disc_id, options.platform, run)
+        verify_application(package, original, source, expected, options.platform, temp, run)
+        archive = write_archive(package, output)
+    if options.platform == "gc":
+        (output / f"SHA256SUMS_v{options.version}.txt").write_text(
+            f"{sha256(archive)}  {archive.name}\n", encoding="ascii", newline="\n"
+        )
+    print(f"{archive} ({archive.stat().st_size:,} bytes)", flush=True)
 
 
 if __name__ == "__main__":

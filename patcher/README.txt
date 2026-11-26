@@ -1,35 +1,84 @@
-페르시아의 왕자 GC·Wii 한글 패치
+페르시아의 왕자 두 개의 왕좌 한글 패치 v{version} (GameCube)
+==========================================================
 
-준비
+게임큐브 북미판 「페르시아의 왕자 두 개의 왕좌」 이미지에 적용하는 한글 패치입니다.
+본인이 소유한 디스크에서 만든 원본 이미지가 필요합니다.
 
-GC는 The Two Thrones (USA), 디스크 ID GKME41을 사용합니다.
-Wii는 Rival Swords (USA), 디스크 ID RPPE41을 사용합니다.
-지원 입력은 ISO, GCM, RVZ입니다. Windows의 PowerShell 7.3 이상이 필요합니다.
-PowerShell 7 다운로드 https://aka.ms/powershell
 
-Wii 또는 RVZ에는 Dolphin 2609b의 DolphinTool.exe가 필요합니다.
-Dolphin 다운로드 https://dolphin-emu.org/download/
-실행 파일을 이 패치의 bin 폴더에 넣거나 아래 명령으로 경로를 지정하세요.
-GC에 ISO 또는 GCM을 쓸 때는 동봉된 xdelta3로 적용할 수 있습니다.
+[사용법]
 
-적용
+  1. 이 폴더에 원본 이미지를 넣고 「패치하기.bat」을 더블클릭합니다.
+     원본 이미지 파일을 「패치하기.bat」 위에 끌어다 놓아도 됩니다.
+  2. 끝나면 원본과 같은 폴더에 「원본 이름 (KOR).확장자」가 생깁니다.
+     원본 파일은 그대로 남습니다. 기존 한글판은 패치가 성공한 뒤 갱신합니다.
 
-ZIP을 먼저 풀고 기종에 맞는 원본을 패치하기.bat 위로 끌어 놓으세요.
-폴더에 지원 형식의 이미지가 하나 있으면 패치하기.bat을 더블클릭해 적용할 수 있습니다.
-성공하면 원본 옆에 원본 이름 뒤에 (KOR)를 붙여 저장합니다. 원본의 확장자를 유지합니다.
-이미 같은 이름의 한글판이 있으면 패치를 검증한 뒤 그 파일을 갱신합니다.
-패치할 때 수 GB의 작업 공간이 필요합니다.
+  Windows 10 이상에 기본으로 들어 있는 Windows PowerShell을 사용합니다.
+  이미지의 압축을 풀고 다시 묶을 여유 공간이 필요합니다. RVZ는 8GB 이상을 권장합니다.
+  저장할 폴더를 바꾸려면 명령줄의 두 번째 인자로 지정합니다.
+    패치하기.bat "원본.iso" "D:\Games"
 
-PowerShell에서 DolphinTool 경로와 결과 파일을 직접 지정하는 예
 
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\patch.ps1 -Source 'D:\Games\Rival Swords.rvz' -OutputDirectory 'D:\Games' -DolphinTool 'D:\Dolphin\DolphinTool.exe'
+[원본 이미지]
 
-패처는 원본 디스크 ID와 파일 해시를 확인합니다. 완료 메시지의 SHA-256은
-압축을 푼 디스크 데이터가 프로젝트에서 검증한 최신 빌드와 일치함을 뜻합니다.
-patch.json에는 패치 버전과 확인값이 들어 있습니다.
+  게임  페르시아의 왕자 두 개의 왕좌 북미판 (게임 ID GKME41)
 
-동봉 도구
+  패처가 게임 ID와 리비전, 디스크 안의 파일을 확인합니다.
+  같은 게임 파일이 들어 있는 북미판 원본이면 덤프나 변환 방식이 달라도 적용됩니다.
 
-xdelta3 3.2.2, Copyright Joshua MacDonald, Apache License 2.0
-https://github.com/jmacd/xdelta/releases/tag/v3.2.2
-라이선스 전문은 bin/Xdelta-LICENSE.txt에 있습니다.
+  지원 형식      결과
+  ---------      ----
+  ISO, GCM       각각 ISO, GCM
+  RVZ            RVZ (DolphinTool 사용)
+
+  RVZ를 적용할 때는 Dolphin 2609b의 DolphinTool.exe를 bin 폴더에 넣으세요.
+  다운로드 https://dolphin-emu.org/download/
+  NKit과 그 밖의 형식은 원래 ISO 또는 GCM으로 변환·복원한 뒤 적용하세요.
+
+
+[오류 메시지]
+
+  지원하는 북미판이 아닙니다       다른 게임이나 지역판이거나 리비전이 다릅니다.
+  원본의 게임 파일 목록이 다릅니다 다른 판이거나 게임 파일이 바뀐 이미지입니다.
+  원본 게임 파일이 다릅니다        이미 패치했거나 손상된 이미지일 수 있습니다.
+  이미지를 읽거나 묶지 못했습니다  원본 형식과 남은 저장 공간을 확인하세요.
+  DolphinTool.exe가 필요합니다     위 [원본 이미지]의 RVZ 준비 방법을 참고하세요.
+
+
+[실행]
+
+  - Dolphin에서 확인했습니다.
+  - 북미판의 영어 언어 설정에서 한국어 음성과 문구가 표시됩니다.
+
+
+[알려진 한계]
+
+  - 일부 대사와 반응음에는 북미판 영어 음성이 재생됩니다.
+  - 대사는 음성으로 제공됩니다.
+
+
+[업데이트 기록]
+
+  v{version} (첫 공개)
+    - 주요 컷신 7개와 게임 플레이 중의 주요 음성에 PS2 한국판 더빙 적용
+    - 메뉴, 저장·불러오기, 메모리카드 안내와 튜토리얼 한글화
+    - 게임큐브 버튼 설명에 맞춰 문구 조정, 워헤이븐 글꼴 적용
+
+
+[동봉 도구 라이선스]
+
+  Wiimms ISO Tools (wit) v3.05a, GPL-2.0 (bin\wit-gpl-2.0.txt)
+  https://wit.wiimm.de/download.html
+  xdelta3 3.2.2, Apache-2.0 (bin\Xdelta-LICENSE.txt)
+  https://github.com/jmacd/xdelta/releases/tag/v3.2.2
+
+
+[제보·문의]
+
+  패치를 받은 게시물에 기종, 원본 이미지 형식과 오류 메시지를 함께 적어 주세요.
+
+
+[면책 조항]
+
+  - 비공식 팬 번역이며 Ubisoft나 Nintendo와 관련이 없습니다.
+  - 게임 이름, 캐릭터, 로고와 상표의 권리는 각 권리자에게 있습니다.
+  - 소유한 디스크에서 준비한 이미지에 적용하세요. 적용한 게임 이미지를 배포하거나 판매하지 마세요.
