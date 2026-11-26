@@ -95,7 +95,8 @@ def main(input_path, work, ffmpeg):
     avi = work / "strap-korean.avi"
     output = work / input_path.name
     source = compose_video(input_path, avi, ffmpeg, work / "font/official")
-    encoder = work / "tools/radvideo64.exe"
+    encoder = (Path(__file__).resolve().parents[2] / "한국어화" / "도구"
+               / "RAD Video Tools" / "2026.11" / "radvideo64.exe")
     startup = STARTUPINFO(dwFlags=STARTF_USESHOWWINDOW, wShowWindow=SW_HIDE)
     with (work / "radvideo.log").open("wb") as log:
         run(

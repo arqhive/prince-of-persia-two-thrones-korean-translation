@@ -27,8 +27,7 @@ def main():
     parser.add_argument("--card", choices=("absent", "empty"))
     args = parser.parse_args()
     work = Path(__file__).resolve().parent
-    dolphin = (work.parent.parent / "PopSoT 폰트 변경 및 맞춤법 맞추기"
-               / "work" / "Dolphin-x64" / "Dolphin.exe")
+    dolphin = (work.parent.parent / "한국어화" / "도구" / "Dolphin" / "2609b" / "Dolphin.exe")
     user = work / args.label
     config = user / "Config"
     config.mkdir(parents=True, exist_ok=False)
