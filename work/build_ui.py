@@ -16,9 +16,9 @@ from magma_font import ATLAS_KEYS, add_boot_card_glyphs, boot_card_codes, build_
 from menu_text import read_table, replace_scene, replace_table, scene_labels
 
 WORK = Path(__file__).resolve().parent
-SOT = WORK.parent.parent / "PopSoT 폰트 변경 및 맞춤법 맞추기"
-WW = WORK.parent.parent / "PopWW 분석 및 패치"
-sys.path.insert(0, str(SOT.parent / "한국어화" / "도구" / "Python" / "3.13.17" / "pydeps"))
+SOT = WORK.parent.parent / "GC - 시간의 모래"
+WW = WORK.parent.parent / "GC - 전사의 길"
+sys.path.insert(0, str(SOT.parent.parent / "한국어화" / "도구" / "Python" / "3.13.17" / "pydeps"))
 sys.path.insert(0, str(WW / "work"))
 from menu_patch import bc1_gray, glyph_font
 from popww_disc import Archive, compressed_stream, records
