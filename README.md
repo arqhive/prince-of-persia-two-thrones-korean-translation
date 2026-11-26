@@ -2,7 +2,7 @@
 
 GC 《페르시아의 왕자 두 개의 왕좌》와 Wii 《페르시아의 왕자 라이벌 소드》 북미판용 비공식 한글 패치입니다. PS2 한국판의 번역과 음성을 바탕으로 두 기종의 화면과 조작에 맞게 이식했습니다.
 
-제작 arqhive · 최신 버전 v1.0
+제작 arqhive · 최신 버전 [v1.0](https://github.com/arqhive/prince-of-persia-two-thrones-korean-translation/releases/tag/v1.0)
 
 - 컷신과 게임 플레이 중의 주요 영어 음성을 PS2판 한국어 더빙으로 교체했습니다.
 - 타이틀 메뉴, 게임 메뉴, 설정, 저장·불러오기, 튜토리얼과 버튼 안내를 한국어로 바꿨습니다.
@@ -17,8 +17,8 @@ GC 《페르시아의 왕자 두 개의 왕좌》와 Wii 《페르시아의 왕�
 
 | 기종 | 북미판 원본 | 패치 ZIP |
 | --- | --- | --- |
-| GameCube | The Two Thrones (`GKME41`) | `GKME_KPatch_v1.0.zip` |
-| Wii | Rival Swords (`RPPE41`) | `RPPE_KPatch_v1.0.zip` |
+| GameCube | The Two Thrones (`GKME41`) | [GKME_KPatch_v1.0.zip](https://github.com/arqhive/prince-of-persia-two-thrones-korean-translation/releases/download/v1.0/GKME_KPatch_v1.0.zip) |
+| Wii | Rival Swords (`RPPE41`) | [RPPE_KPatch_v1.0.zip](https://github.com/arqhive/prince-of-persia-two-thrones-korean-translation/releases/download/v1.0/RPPE_KPatch_v1.0.zip) |
 
 Windows 10 이상에서 기본 Windows PowerShell을 사용합니다. RVZ 원본에는 [Dolphin 2609b](https://dolphin-emu.org/download/)의 `DolphinTool.exe`가 필요합니다.
 
@@ -41,7 +41,9 @@ RVZ 준비와 오류 메시지는 ZIP에 들어 있는 `README.txt`를 참고하
 ### 실행 환경
 
 - Dolphin에서 확인했습니다.
-- 북미판의 영어 언어 설정에서 한국어 음성과 문구가 표시됩니다.
+- GameCube판은 Wii U + Nintendont에서 실행을 확인했습니다.
+- GameCube판과 Wii판 모두 Wii U용 UWUVCI 주입 시험을 마쳤습니다.
+- 북미판의 영어 언어 설정에서 한국어 음성이 재생되고 한글 문구가 표시됩니다.
 
 ### 알려진 한계
 
