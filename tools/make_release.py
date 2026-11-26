@@ -15,10 +15,7 @@ from zipfile import ZIP_STORED, ZipFile
 ROOT = Path(__file__).resolve().parent.parent
 PATCHER = ROOT / "patcher"
 DISC_IDS = {"gc": b"GKME41", "wii": b"RPPE41"}
-OUTPUT_NAMES = {
-    "gc": "PopTT-GC-Korean-CardFix.iso",
-    "wii": "Rival-Swords-Wii-Korean-Home-Strap.iso",
-}
+IMAGE_EXTENSIONS = {".iso", ".gcm", ".rvz"}
 GENERATED_WII_FILES = {"h3.bin", "tmd.bin", "sys/boot.bin", "sys/fst.bin"}
 
 
@@ -38,9 +35,9 @@ def extract(dolphin, image, output, run):
     return output / "DATA"
 
 
-def wii_entries(options, scratch, run):
-    original = extract(options.dolphin, options.original, scratch / "original", run)
-    build = extract(options.dolphin, options.build, scratch / "build", run)
+def wii_entries(dolphin, original_image, target_image, scratch, run):
+    original = extract(dolphin, original_image, scratch / "original", run)
+    build = extract(dolphin, target_image, scratch / "build", run)
     check_disc(original / "sys/boot.bin", "wii")
     check_disc(build / "sys/boot.bin", "wii")
 
@@ -59,6 +56,13 @@ def wii_entries(options, scratch, run):
         yield relative, source, target, source_hash, target_hash
 
 
+def to_iso(dolphin, image, output, scratch, run):
+    if image.suffix.lower() != ".rvz":
+        return image
+    run(dolphin, "convert", "-u", scratch / "dolphin", "-i", image, "-o", output, "-f", "iso")
+    return output
+
+
 def create_package(options, scratch, run):
     package = scratch / "package"
     data = package / "data"
@@ -72,26 +76,22 @@ def create_package(options, scratch, run):
     shutil.copyfile(options.xdelta, bin_dir / "xdelta3.exe")
     shutil.copyfile(options.xdelta_license, bin_dir / "Xdelta-LICENSE.txt")
 
+    target_iso = to_iso(options.dolphin, options.build, scratch / "target.iso", scratch, run)
     manifest = {
-        "format": 1,
+        "format": 2,
         "version": options.version,
         "platform": options.platform,
-        "output": OUTPUT_NAMES[options.platform],
-        "target_sha256": sha256(options.build),
+        "target_sha256": sha256(target_iso),
         "entries": [],
     }
     if options.platform == "wii":
         shutil.copyfile(PATCHER / "refresh_wii_hashes.ps1", package / "refresh_wii_hashes.ps1")
-        entries = wii_entries(options, scratch, run)
+        entries = wii_entries(options.dolphin, options.original, target_iso, scratch, run)
     else:
-        source = options.original
-        if source.suffix.lower() == ".rvz":
-            source = scratch / "original.iso"
-            run(options.dolphin, "convert", "-u", scratch / "dolphin", "-i", options.original,
-                "-o", source, "-f", "iso")
+        source = to_iso(options.dolphin, options.original, scratch / "original.iso", scratch, run)
         check_disc(source, "gc")
-        check_disc(options.build, "gc")
-        entries = [(None, source, options.build, sha256(source), manifest["target_sha256"])]
+        check_disc(target_iso, "gc")
+        entries = [(None, source, target_iso, sha256(source), manifest["target_sha256"])]
 
     for index, (relative, source, target, source_hash, target_hash) in enumerate(entries):
         delta = data / f"{index:03d}.xdelta"
@@ -112,13 +112,17 @@ def create_package(options, scratch, run):
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
-    result = scratch / "verified.iso"
+    result_directory = scratch / "verified"
+    result_directory.mkdir()
+    result = result_directory / (options.original.stem + " (KOR)" + options.original.suffix)
+    result.write_bytes(b"Verify that a successful patch replaces its previous output.")
     command = ["pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", package / "patch.ps1",
-               "-Source", options.original, "-Output", result]
+               "-Source", options.original, "-OutputDirectory", result_directory]
     if options.dolphin:
         command += ["-DolphinTool", options.dolphin]
     run(*command)
-    if sha256(result) != manifest["target_sha256"]:
+    result_iso = to_iso(options.dolphin, result, scratch / "verified.iso", scratch, run)
+    if sha256(result_iso) != manifest["target_sha256"]:
         raise ValueError("Reproduced image differs from the build")
     return package
 
@@ -142,13 +146,14 @@ def main():
             setattr(options, name, path.resolve())
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", options.version):
         parser.error("--version contains an invalid character")
-    needs_dolphin = options.platform == "wii" or options.original.suffix.lower() == ".rvz"
+    image_extensions = {options.original.suffix.lower(), options.build.suffix.lower()}
+    if not image_extensions <= IMAGE_EXTENSIONS:
+        parser.error("--original and --build must be ISO, GCM, or RVZ files")
+    needs_dolphin = options.platform == "wii" or ".rvz" in image_extensions
     if needs_dolphin and not options.dolphin:
         parser.error("--dolphin is required for Wii or RVZ input")
     options.out.mkdir(parents=True, exist_ok=True)
     archive = options.out.resolve() / f"{DISC_IDS[options.platform].decode()}-KO-{options.version}.zip"
-    if archive.exists():
-        parser.error(f"Output already exists: {archive}")
 
     build_dir = ROOT / "build"
     build_dir.mkdir(exist_ok=True)
@@ -162,19 +167,16 @@ def main():
             subprocess.run(command, cwd=scratch, env=env, check=True)
 
         package = create_package(options, scratch, run)
-        pending = scratch / archive.name
-        with ZipFile(pending, "x", ZIP_STORED) as bundle:
-            for path in sorted(package.rglob("*")):
-                if path.is_file():
-                    bundle.write(path, path.relative_to(package).as_posix())
-        with pending.open("rb") as input_stream, archive.open("xb") as output:
-            try:
-                shutil.copyfileobj(input_stream, output)
-                output.flush()
-            except BaseException:
-                output.close()
-                archive.unlink()
-                raise
+        with tempfile.NamedTemporaryFile(dir=archive.parent, prefix=".patch-", suffix=".tmp", delete=False) as file:
+            pending = Path(file.name)
+        try:
+            with ZipFile(pending, "w", ZIP_STORED) as bundle:
+                for path in sorted(package.rglob("*")):
+                    if path.is_file():
+                        bundle.write(path, path.relative_to(package).as_posix())
+            pending.replace(archive)
+        finally:
+            pending.unlink(missing_ok=True)
     print(f"{archive}\nSHA-256 {sha256(archive)}")
 
 

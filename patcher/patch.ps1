@@ -1,7 +1,7 @@
 #Requires -Version 7.3
 param(
     [Parameter(Position = 0)][string]$Source,
-    [Parameter(Position = 1)][string]$Output,
+    [Parameter(Position = 1)][string]$OutputDirectory,
     [string]$DolphinTool,
     [string]$Xdelta
 )
@@ -49,15 +49,13 @@ function Apply-Delta($Entry, [string]$Original, [string]$Result) {
 }
 
 $Manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'patch.json') | ConvertFrom-Json
-if ($Manifest.format -ne 1 -or $Manifest.platform -cnotin @('gc', 'wii')) {
+if ($Manifest.format -ne 2 -or $Manifest.platform -cnotin @('gc', 'wii')) {
     throw '지원하는 패치 형식이 아닙니다.'
 }
-if ([IO.Path]::GetFileName($Manifest.output) -cne $Manifest.output -or
-    [IO.Path]::GetExtension($Manifest.output) -cne '.iso') { throw '패치 목록의 결과 이름이 잘못되었습니다.' }
 
 if (-not $Source) {
     $Images = @(Get-ChildItem -LiteralPath $PSScriptRoot -File |
-        Where-Object { $_.Extension -in @('.iso', '.gcm', '.rvz') })
+        Where-Object { $_.Extension -in @('.iso', '.gcm', '.rvz') -and $_.BaseName -notlike '* (KOR)' })
     if ($Images.Count -ne 1) { throw '북미판 원본 이미지 하나를 패치하기.bat 위로 끌어 놓으세요.' }
     $Source = $Images[0].FullName
 }
@@ -65,20 +63,22 @@ $InputFile = Get-Item -LiteralPath $Source
 if ($InputFile.PSIsContainer -or $InputFile.Extension -notin @('.iso', '.gcm', '.rvz')) {
     throw 'ISO, GCM 또는 RVZ 원본을 지정해 주세요.'
 }
-if (-not $Output) { $Output = Join-Path $InputFile.DirectoryName $Manifest.output }
-$Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
-$OutputDirectory = Split-Path -Parent $Output
-if ((Test-Path -LiteralPath $Output) -or -not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
-    throw "결과 파일이 이미 있거나 결과 폴더가 없습니다. ($Output)"
+if ($InputFile.BaseName -like '* (KOR)') { throw '패치 전 북미판 원본을 지정해 주세요.' }
+if (-not $OutputDirectory) { $OutputDirectory = $InputFile.DirectoryName }
+if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
+    throw "결과 폴더가 없습니다. ($OutputDirectory)"
 }
-if ([IO.Path]::GetExtension($Output) -ne '.iso') { throw '결과 파일 확장자는 .iso여야 합니다.' }
+$OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).ProviderPath
+$Output = Join-Path $OutputDirectory ($InputFile.BaseName + ' (KOR)' + $InputFile.Extension)
+$IsRvz = $InputFile.Extension -eq '.rvz'
 $XdeltaExe = Find-Tool $Xdelta 'xdelta3'
-if ($Manifest.platform -eq 'wii' -or $InputFile.Extension -eq '.rvz') {
+if ($Manifest.platform -eq 'wii' -or $IsRvz) {
     $DolphinExe = Find-Tool $DolphinTool 'DolphinTool'
 }
 $Token = [guid]::NewGuid().ToString('N')
 $Scratch = Join-Path $PSScriptRoot ".patch-$Token"
-$Candidate = Join-Path $OutputDirectory ".poptt-$Token.iso"
+$Candidate = Join-Path $OutputDirectory (".poptt-$Token" + $InputFile.Extension)
+$RawImage = if ($IsRvz) { Join-Path $Scratch 'patched.iso' } else { $Candidate }
 $PreviousEnvironment = @{}
 foreach ($Name in @('TEMP', 'TMP', 'TMPDIR', 'XDELTA')) {
     $PreviousEnvironment[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process')
@@ -92,13 +92,13 @@ try {
     $DolphinUser = Join-Path $Scratch 'dolphin'
     if ($Manifest.platform -eq 'gc') {
         $Original = $InputFile.FullName
-        if ($InputFile.Extension -eq '.rvz') {
+        if ($IsRvz) {
             $Original = Join-Path $Scratch 'original.iso'
             Invoke-Tool $DolphinExe @('convert', '-u', $DolphinUser, '-i', $InputFile.FullName,
                 '-o', $Original, '-f', 'iso')
         }
         Assert-DiscId $Original 'GKME41'
-        Apply-Delta $Manifest.entries[0] $Original $Candidate
+        Apply-Delta $Manifest.entries[0] $Original $RawImage
     }
     else {
         $Extracted = Join-Path $Scratch 'extract'
@@ -118,12 +118,19 @@ try {
             [IO.File]::Move($Updated, $Original, $true)
         }
         $Dol = Join-Path $Data 'sys/main.dol'
-        Invoke-Tool $DolphinExe @('convert', '-u', $DolphinUser, '-i', $Dol, '-o', $Candidate, '-f', 'iso')
-        & (Join-Path $PSScriptRoot 'refresh_wii_hashes.ps1') $Candidate
+        Invoke-Tool $DolphinExe @('convert', '-u', $DolphinUser, '-i', $Dol, '-o', $RawImage, '-f', 'iso')
+        & (Join-Path $PSScriptRoot 'refresh_wii_hashes.ps1') $RawImage
     }
-    Assert-Sha256 $Candidate $Manifest.target_sha256
-    [IO.File]::Move($Candidate, $Output)
-    Write-Host "패치 완료 (SHA-256 일치) $Output"
+    Assert-Sha256 $RawImage $Manifest.target_sha256
+    if ($IsRvz) {
+        Invoke-Tool $DolphinExe @('convert', '-u', $DolphinUser, '-i', $RawImage, '-o', $Candidate,
+            '-f', 'rvz', '-b', '131072', '-c', 'zstd', '-l', '5')
+        $Roundtrip = Join-Path $Scratch 'roundtrip.iso'
+        Invoke-Tool $DolphinExe @('convert', '-u', $DolphinUser, '-i', $Candidate, '-o', $Roundtrip, '-f', 'iso')
+        Assert-Sha256 $Roundtrip $Manifest.target_sha256
+    }
+    [IO.File]::Move($Candidate, $Output, $true)
+    Write-Host "패치 완료 (디스크 SHA-256 일치) $Output"
 }
 finally {
     foreach ($Name in $PreviousEnvironment.Keys) {

@@ -11,7 +11,7 @@ PS2 한국판의 번역문과 음성을 바탕으로 만든 GC·Wii 북미판 �
 
 1. 해당 기종의 ZIP을 풉니다. Windows용 [PowerShell 7.3 이상](https://aka.ms/powershell)이 필요합니다.
 2. Wii 또는 RVZ 원본을 적용할 때는 [Dolphin 2609b](https://dolphin-emu.org/download/)의 `DolphinTool.exe` 경로를 지정하거나 ZIP의 `bin` 폴더에 넣습니다. GC의 ISO·GCM 원본은 동봉된 xdelta3로 적용할 수 있습니다.
-3. 본인이 덤프한 북미판 원본을 `패치하기.bat`에 끌어 놓습니다. 실행이 끝나면 원본 옆에 한글판 ISO가 생깁니다.
+3. 본인이 덤프한 북미판 원본을 `패치하기.bat`에 끌어 놓습니다. 원본 확장자를 유지하고 이름에 ` (KOR)`를 붙여 저장합니다. 다시 실행하면 검증을 마친 결과로 같은 파일을 갱신합니다.
 
 경로 옵션과 지원 형식은 [패처 설명서](patcher/README.txt)를 참고하세요.
 
