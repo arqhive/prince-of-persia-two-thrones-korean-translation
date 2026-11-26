@@ -169,7 +169,7 @@ def write_archive(package, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=DISC_IDS)
-    parser.add_argument("--version", default="1.0")
+    parser.add_argument("--version", default="0.9")
     parser.add_argument("--original", type=Path)
     parser.add_argument("--build", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / "release")

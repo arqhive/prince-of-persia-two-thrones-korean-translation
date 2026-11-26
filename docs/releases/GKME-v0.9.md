@@ -1,4 +1,4 @@
-# v1.0
+# v0.9
 
 ## 바뀐 점
 
@@ -17,8 +17,8 @@
 | ISO, GCM | 각각 ISO, GCM |
 | RVZ | RVZ (DolphinTool 사용) |
 
-1. `GKME_KPatch_v1.0.zip`을 풉니다.
+1. `GKME_KPatch_v0.9.zip`을 풉니다.
 2. 북미판(`GKME41`) 원본 이미지를 `패치하기.bat` 위로 끌어 놓습니다. 원본을 같은 폴더에 넣은 뒤 더블클릭해도 됩니다.
 3. 원본 옆에 원래 확장자를 유지한 `원본 이름 (KOR)` 이미지가 생깁니다.
 
-RVZ를 준비하는 방법과 오류 메시지는 동봉한 `README.txt`를 참고하세요. `SHA256SUMS_v1.0.txt`에는 패치 ZIP의 확인값이 들어 있습니다.
+RVZ를 준비하는 방법과 오류 메시지는 동봉한 `README.txt`를 참고하세요. `SHA256SUMS_v0.9.txt`에는 패치 ZIP의 확인값이 들어 있습니다.
